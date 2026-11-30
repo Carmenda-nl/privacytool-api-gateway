@@ -70,7 +70,8 @@ class ConfigValuesSerializer(serializers.ModelSerializer):
 
     def update(self, instance: ConfigValues, validated_data: dict) -> ConfigValues:
         """Update config values, encrypting a new datakey and deleting the one it replaces or clears."""
-        validated_data['first_settings'] = True
+        if validated_data.keys() - {'first_boot'}:
+            validated_data['first_settings'] = True
 
         if 'reusable_datakey' in validated_data:
             old_datakey = instance.reusable_datakey
