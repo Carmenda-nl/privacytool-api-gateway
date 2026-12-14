@@ -76,6 +76,17 @@ def _check_datakey(datakey_df: pl.DataFrame, missing_names_df: pl.Series | None 
     )
 
 
+def datakey_metadata(datakey_df: pl.DataFrame) -> dict[str, int]:
+    """Return the clientcode and synonym counts of a reusable datakey."""
+    datakey_df = _check_datakey(datakey_df)
+    synonyms = datakey_df.get_column('synonyms').str.split(',').explode().str.strip_chars()
+
+    return {
+        'clientcode_count': datakey_df.filter(pl.col('code') != '').height,
+        'synonym_count': int((synonyms != '').sum()),
+    }
+
+
 def _add_clientcodes(df: pl.DataFrame) -> pl.DataFrame:
     """Generate missing pseudonym codes for unique names."""
     missing_codes = df.filter(pl.col('code') == '').height

@@ -29,7 +29,7 @@ from api.validators import (
     validate_required_columns,
 )
 from preprocessing.csv_handler import load_csv
-from preprocessing.datakey import sync_datakey
+from preprocessing.datakey import datakey_metadata, load_datakey, sync_datakey
 from preprocessing.encryption import decrypt_bytes, encrypt_bytes
 from settings.models import ConfigValues
 
@@ -107,7 +107,13 @@ class ConfigValuesSerializer(serializers.ModelSerializer):
     def to_representation(self, instance: ConfigValues) -> dict:
         """Return the config values, including the reusable datakey metadata."""
         representation = super().to_representation(instance)
-        return get_metadata(representation, instance, ['reusable_datakey'])
+        representation = get_metadata(representation, instance, ['reusable_datakey'])
+
+        if isinstance(representation['reusable_datakey'], dict):
+            datakey_df = load_datakey(instance.reusable_datakey, encrypted=True)
+            representation['reusable_datakey'].update(datakey_metadata(datakey_df))
+
+        return representation
 
     class Meta:
         model = ConfigValues
