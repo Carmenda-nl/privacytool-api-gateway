@@ -7,24 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Clientcode & synonym counts of reusable datakey.
-
-## [2.4.1-beta] - 2026-11-30
-
-### Fixed
-
-- Onboarding does not set settings state properly [LVD-429]
-
-## [2.4.0-beta] - 2026-11-26
-
-### Added
-
 - Dublicate input files or delete when not needed
 - Install xlsxwriter to preprocess excel files
 - Refactored rtc preprocessing
 - Preprocessing unit tests
 - Third engine option to readme & compose
 - Preprocess |'s in gateway [LVD-418]
+- Clientcode & synonym counts of reusable datakey.
 
 ### Changed
 
@@ -38,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Correct order of preprocessing
 - Lint keeps failing on pytest folder
 - Typing error on querydict
+- Onboarding does not set settings state properly [LVD-429]
 
 ## [2.3.2] - 2026-11-09
 
