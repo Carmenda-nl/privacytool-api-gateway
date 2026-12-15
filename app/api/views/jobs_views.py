@@ -5,8 +5,6 @@
 
 """ViewSet for managing deidentification jobs."""
 
-from __future__ import annotations
-
 import gc
 import logging
 import shutil
@@ -31,11 +29,14 @@ from api.serializers import (
 from api.services.job_runner import cancel_engine, submit_job, sync_status
 from api.utils.packaging import collect_output_files, create_zipfile
 from api.utils.previews import generate_preview
-from api.utils.uploads import sanitize_uploaded
+from api.utils.uploads import delete_files, sanitize_uploaded
 from preprocessing.datakey import append_new_clientnames, find_new_clientnames, prepare_datakey
 from settings.models import ConfigValues
 
 if TYPE_CHECKING:
+    from collections import OrderedDict
+    from collections.abc import Sequence
+
     from django.http import HttpRequest
     from rest_framework.request import Request
 
@@ -47,11 +48,12 @@ class DeidentificationJobViewSet(viewsets.ModelViewSet):
 
     queryset = DeidentificationJob.objects.all()
     serializer_class = JobSerializer
-    http_method_names = ('get', 'post', 'put', 'delete')
+    http_method_names: Sequence[str] = ('get', 'post', 'put', 'delete')
 
-    def get_extra_action_url_map(self) -> dict[str, str]:
-        """Only offer option when a reusable datakey is set."""
+    def get_extra_action_url_map(self) -> OrderedDict[str, str]:
+        """Hide internal actions and only offer the datakey option when a reusable datakey is set."""
         action_urls = super().get_extra_action_url_map()
+        action_urls.pop('Start timer', None)
 
         if not ConfigValues.objects.filter(reusable_datakey__gt='').exists():
             action_urls.pop('Update reusable datakey', None)
@@ -103,7 +105,7 @@ class DeidentificationJobViewSet(viewsets.ModelViewSet):
         """Update a job with PUT request, deleting or overwrite old files after adding new ones."""
         job = self.get_object()
         data = request.POST.copy()
-        data.update(request.FILES)
+        data.update(request.FILES)  # Keep a QueryDict: DRF only treats empty form values ('') as "not submitted"
 
         old_columns = job.input_cols
         old_input = job.input_file.name if job.input_file else None
@@ -114,7 +116,7 @@ class DeidentificationJobViewSet(viewsets.ModelViewSet):
 
         new_input = request.FILES.get('input_file')
         input_uploaded = new_input is not None
-        input_changed = input_uploaded and (not old_input or Path(old_input).name != new_input.name)
+        input_changed = new_input is not None and (not old_input or Path(old_input).name != new_input.name)
 
         config_values = ConfigValues.objects.first()
         reusable_datakey = bool(config_values.reusable_datakey) if config_values else False
@@ -131,16 +133,14 @@ class DeidentificationJobViewSet(viewsets.ModelViewSet):
         job = serializer.save()
 
         if input_changed and old_input and job.input_file.name != old_input:
-            job.input_file.storage.delete(old_input)
-            old_path = Path(old_input)
-            job.input_file.storage.delete(str(old_path.with_name(f'{old_path.stem}_skipped_lines.csv')))
+            delete_files(job.input_file.storage, old_input)
 
         if (datakey_changed or input_uploaded) and old_datakey:
             job.datakey.storage.delete(old_datakey)
             job.datakey = new_datakey
             job.save(update_fields=['datakey'])
 
-        sanitize_uploaded(job, getattr(serializer, '_file_metadata', {}))
+        sanitize_uploaded(job, getattr(serializer, '_file_metadata', {}), columns_changed=columns_changed)
 
         should_reset = input_uploaded or datakey_changed or columns_changed
 
@@ -249,9 +249,9 @@ class DeidentificationJobViewSet(viewsets.ModelViewSet):
 
             # re-check if a reusable datakey is added or changed
             prepare_datakey(job)
-
             datakey = Path(job.datakey.name).name if job.datakey else None
 
+            # send to selected engine
             submit_job(job, input_file, input_cols, datakey)
             progress_url = request.build_absolute_uri(f'/api/v2/jobs/{job.job_id}/progress/')
             return Response(
