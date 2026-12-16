@@ -19,8 +19,8 @@ from preprocessing.csv_handler import strip_bom
 if TYPE_CHECKING:
     from api.models import DeidentificationJob
 
-MAX_FIRST_PREVIEW_ROWS = 3
-MAX_LAST_PREVIEW_ROWS = 3
+MAX_FIRST_PREVIEW_ROWS = 5
+MAX_LAST_PREVIEW_ROWS = 5
 
 
 def _csv_preview(file_path: str) -> list[dict]:
@@ -43,8 +43,8 @@ def _csv_preview(file_path: str) -> list[dict]:
             else:
                 tail.append(row)
 
-    # If fewer than max data rows, only return the first rows.
-    selected = first_rows + list(tail) if len(tail) >= MAX_LAST_PREVIEW_ROWS else first_rows
+    # With at most 10 data rows, the first & last rows together hold every row.
+    selected = first_rows + list(tail)
 
     preview = []
     for row in selected:
@@ -70,8 +70,8 @@ def _excel_preview(file_path: str) -> list[dict]:
     head_df = excel_reader.load_sheet(0, n_rows=min(head_buffer, total_rows)).to_polars()
     first_rows = to_dicts(head_df)[:MAX_FIRST_PREVIEW_ROWS]
 
-    if total_rows < MAX_FIRST_PREVIEW_ROWS + MAX_LAST_PREVIEW_ROWS:
-        return first_rows
+    if total_rows <= MAX_FIRST_PREVIEW_ROWS + MAX_LAST_PREVIEW_ROWS:
+        return to_dicts(head_df)
 
     tail_buffer = MAX_LAST_PREVIEW_ROWS * 5
     skip = max(0, total_rows - tail_buffer)
